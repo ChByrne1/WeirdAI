@@ -1,6 +1,7 @@
 """
 Instruction data formatting utilities for Weird AI.
 """
+from operator import contains
 
 
 def format_input(entry):
@@ -11,11 +12,21 @@ def format_input(entry):
 
     # TODO:
     # 1. Build the standard instruction text.
+    instruction_text = (
+        "Below is an instruction that describes a task. "
+        "Write a response that appropriately completes the request."
     # 2. Add the ### Instruction section.
+        f"\n\n### Instruction:\n{entry['instruction']}"
+    )
     # 3. Add the ### Input section only when entry["input"] is not empty.
+    input_text = (
+        f"\n\n### Input:\n{entry['input']}"
+        if entry["input"]
+        else ""
+    )
     # 4. Return the complete prompt.
+    return instruction_text + input_text
 
-    raise NotImplementedError("Implement format_input.")
 
 
 def format_response(entry):
@@ -27,7 +38,8 @@ def format_response(entry):
     # Return a string like:
     # "\n\n### Response:\n..."
 
-    raise NotImplementedError("Implement format_response.")
+    return f"\n\n### Response:\n{entry['output']}"
+
 
 
 def format_full_example(entry):
@@ -37,8 +49,7 @@ def format_full_example(entry):
 
     # TODO:
     # Combine format_input(entry) and format_response(entry).
-
-    raise NotImplementedError("Implement format_full_example.")
+    return format_input(entry) + format_response(entry)
 
 
 def validate_instruction_entry(entry):
@@ -48,6 +59,9 @@ def validate_instruction_entry(entry):
 
     # TODO:
     # Check for instruction, input, and output keys.
-    # Verify that instruction and output are not empty.
 
-    raise NotImplementedError("Implement validate_instruction_entry.")
+    if ("instruction" in entry) & ("input" in entry) & ("output" in entry):
+        # Verify that instruction and output are not empty.
+        if (entry["instruction"] != "") & (entry["output"] != ""):
+            return True
+    return False

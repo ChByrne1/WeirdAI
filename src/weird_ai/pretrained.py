@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 import torch
+from numpy.f2py.auxfuncs import throw_error
 
 try:
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -50,11 +51,22 @@ def get_device(preferred_device: str | None = None) -> torch.device:
 
     # TODO:
     # 1. If preferred_device is provided, return torch.device(preferred_device).
-    # 2. If CUDA is available, return a CUDA device.
-    # 3. If Apple Silicon MPS is available, return an MPS device.
-    # 4. Otherwise, return a CPU device.
+    if preferred_device is None:
+        if not torch.cuda.is_available():
+            if not torch.mps.is_available():
+                # 4. Otherwise, return a CPU device.
+                device = torch.device("cpu")
+            else :
+                # 3. If Apple Silicon MPS is available, return an MPS device.
+                device = torch.device("mps")
+        else:
+            # 2. If CUDA is available, return a CUDA device.
+            device = torch.device("cuda")
+    else :
+        device = torch.device(preferred_device)
 
-    raise NotImplementedError("Implement get_device.")
+    return device
+
 
 
 def load_tokenizer(model_name: str = DEFAULT_MODEL_NAME) -> Any:
@@ -71,9 +83,17 @@ def load_tokenizer(model_name: str = DEFAULT_MODEL_NAME) -> Any:
     # TODO:
     # 1. Check that AutoTokenizer is available. If not, raise an ImportError
     #    explaining that transformers must be installed.
-    # 2. Load the tokenizer with AutoTokenizer.from_pretrained(model_name).
-    # 3. Some causal language models do not define a padding token. If the
-    #    tokenizer has no pad_token, set tokenizer.pad_token to tokenizer.eos_token.
+    try:
+        # 2. Load the tokenizer with AutoTokenizer.from_pretrained(model_name).
+        tokenizer = AutoTokenizer.from_pretrained(model_name)
+        # 3. Some causal language models do not define a padding token. If the
+        #    tokenizer has no pad_token, set tokenizer.pad_token to tokenizer.eos_token.
+
+
+    except ImportError:
+        print("Transformers must be installed.")
+
+
     # 4. Return the tokenizer.
 
     raise NotImplementedError("Implement load_tokenizer.")

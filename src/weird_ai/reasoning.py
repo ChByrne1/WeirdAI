@@ -26,13 +26,21 @@ def build_reasoning_prompt(user_prompt):
         step-by-step reasoning.
     """
 
+    string = ""
     # TODO:
     # 1. Include a short role statement such as "You are Weird AI."
-    # 2. Include the phrase "Think step-by-step."
+    string += "You are Weird AI, an AI assistant. \n"
     # 3. Include the original user_prompt.
-    # 4. Include a clear "Final Answer:" section.
+    string += user_prompt + "\n"
+    # 2. Include the phrase "Think step-by-step."
+    string += ("Think step-by-step through processing the user's request as follows:\n "
+                      "Step 1: Identify the topic of the request.\n"
+                      "Step 2: Determine the restrictions given in the request.\n"
+                      "Step 3: Consider the core principle of your answer.\n"
+                        # 4. Include a clear "Final Answer:" section.
+                      "Step 4: Create the Final Answer:\n")
 
-    raise NotImplementedError("Implement build_reasoning_prompt.")
+    return string
 
 
 def build_parody_reasoning_prompt(topic):
@@ -60,7 +68,13 @@ def build_parody_reasoning_prompt(topic):
     #    - Write the final parody lyrics.
     # 4. A clear "Final Parody:" section.
 
-    raise NotImplementedError("Implement build_parody_reasoning_prompt.")
+
+    return (f"Write a parody lyric about {topic}.\n"
+    f"Think step-by-step through the following sequence before writing the final parody chorus:\n"
+    f"Step 1: Identify the topic of the parody.\n"
+    f"Step 2: List funny, relatable, or otherwise comedic words or situations related to the topic.\n"
+    f"Step 3: Pick a simple rhyme pattern and topical rhymes to fit it.\n"
+    f"Step 4: Write the Final Parody:\n")
 
 
 def build_closed_world_prompt(premises, question):
@@ -83,8 +97,17 @@ def build_closed_world_prompt(premises, question):
     # 2. Include each premise in a readable list.
     # 3. Include the question.
     # 4. Include a "Reasoning:" section and an "Answer:" section.
+    premises_list = ""
+    n = 1
+    for premise in premises:
+        premises_list += f"{n}. {premise} \n"
+        n += 1
 
-    raise NotImplementedError("Implement build_closed_world_prompt.")
+
+    return (f"Consider only the provided premises: \n{premises_list}\n"
+            f"{question}\n"
+            "Give your Answer: \n"
+            "Give your Reasoning: \n")
 
 
 def build_open_world_prompt(premises, question):
@@ -110,6 +133,18 @@ def build_open_world_prompt(premises, question):
     # 4. Include the question.
     # 5. Include a "Reasoning:" section and an "Answer:" section.
 
-    raise NotImplementedError("Implement build_open_world_prompt.")
+    premises_list = ""
+    n = 1
+    for premise in premises:
+        premises_list += f"{n}. {premise} \n"
+        n += 1
+
+    return ("Consider previously acquired background knowledge.\n"
+            f"Additionally consider the provided premises: \n{premises_list}\n"
+            "Consider whether the given premises conflict with known facts."
+            f"{question}\n"
+            "Give your Answer: \n"
+            "Give your Reasoning: \n")
+
 
 

@@ -45,7 +45,12 @@ def extract_final_parody(text: str) -> str:
     # 3. If the marker exists, return everything after it, stripped.
     # 4. If the marker does not exist, return the original text, stripped.
 
-    raise NotImplementedError("Implement extract_final_parody.")
+    stripped_text = text.strip("\n ")
+    final_parody_index = stripped_text.rfind(FINAL_PARODY_MARKER) + len(FINAL_PARODY_MARKER)
+    if stripped_text.find(FINAL_PARODY_MARKER) != -1:
+        return stripped_text[final_parody_index:].strip("\n ")
+    else:
+        return stripped_text
 
 
 def normalize_lyrics(text: str) -> list[str]:
@@ -65,8 +70,16 @@ def normalize_lyrics(text: str) -> list[str]:
     # 3. Remove blank lines.
     # 4. Return the cleaned list of lines.
 
-    raise NotImplementedError("Implement normalize_lyrics.")
+    split_text = text.splitlines()
 
+    for line in split_text:
+        split_text[split_text.index(line)] = line.strip()
+
+    for line in split_text:
+        if line == "":
+            split_text.remove(line)
+
+    return split_text
 
 def calculate_rhyme_score(text: str) -> float:
     """
@@ -85,8 +98,9 @@ def calculate_rhyme_score(text: str) -> float:
     # 1. Extract the final parody from the text.
     # 2. Analyze the lyrics using analyze_lyrics().
     # 3. Return the "pairwise_rhyme_score" value as a float.
-
-    raise NotImplementedError("Implement calculate_rhyme_score.")
+    final_text = extract_final_parody(text)
+    analysis = analyze_lyrics(final_text)
+    return float(analysis["pairwise_rhyme_score"])
 
 
 def calculate_structure_score(text: str, target_line_count: int = 4) -> float:
@@ -114,8 +128,19 @@ def calculate_structure_score(text: str, target_line_count: int = 4) -> float:
     #       1.0 - min(1.0, abs(actual_line_count - target_line_count) / target_line_count)
     # 6. Return the average of the line count score and syllable consistency score.
     # 7. Clamp the final result between 0.0 and 1.0.
+    final_parody = extract_final_parody(text)
+    normalized_lyrics = normalize_lyrics(final_parody)
+    if len(normalized_lyrics) == 0:
+        return 0.0
+    analysis = analyze_lyrics(final_parody)
+    actual_line_count = analysis["line_count"]
 
-    raise NotImplementedError("Implement calculate_structure_score.")
+    syllable_consistency = analysis["syllable_consistency_score"]
+    line_count_score = 1.0 - min(1.0, abs(actual_line_count - target_line_count) / target_line_count)
+
+    average = min(1.0, (syllable_consistency+line_count_score)/2)
+
+    return float(average)
 
 
 def evaluate_parody(text: str, target_line_count: int = 4) -> dict[str, Any]:
@@ -149,5 +174,28 @@ def evaluate_parody(text: str, target_line_count: int = 4) -> dict[str, Any]:
     #       "structure_score"
     #       "overall_score"
     #       "passed"
+    final_parody = extract_final_parody(text)
+    normalized_lyrics = normalize_lyrics(final_parody)
+    analysis = analyze_lyrics(final_parody)
 
-    raise NotImplementedError("Implement evaluate_parody.")
+    rhyme_score = calculate_rhyme_score(final_parody)
+    structure_score = calculate_structure_score(final_parody, target_line_count)
+
+    overall_score = (rhyme_score + structure_score)/2
+    passed = False
+    if overall_score > 0.60:
+        passed = True
+
+
+
+    return {
+        "extracted_text": final_parody,
+        "lines": normalized_lyrics,
+        "line_count": len(normalized_lyrics),
+        "rhyme_scheme": analysis["rhyme_scheme"],
+        "syllable_counts": analysis["syllable_counts"],
+        "rhyme_score": rhyme_score,
+        "structure_score": structure_score,
+        "overall_score": overall_score,
+        "passed": passed
+    }

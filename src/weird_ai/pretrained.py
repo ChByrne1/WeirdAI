@@ -35,7 +35,7 @@ from weird_ai.reasoning import build_reasoning_prompt
 
 # This tiny model is useful for early experiments because it downloads quickly.
 # Instructors may replace this with a different model for demonstrations.
-DEFAULT_MODEL_NAME = "sshleifer/tiny-gpt2"
+DEFAULT_MODEL_NAME = "Qwen/Qwen3-0.6B"
 
 
 def get_device(preferred_device: str | None = None) -> torch.device:
@@ -84,20 +84,18 @@ def load_tokenizer(model_name: str = DEFAULT_MODEL_NAME) -> Any:
     # 1. Check that AutoTokenizer is available. If not, raise an ImportError
     #    explaining that transformers must be installed.
     try:
-        # 2. Load the tokenizer with AutoTokenizer.from_pretrained(model_name).
+        if not AutoTokenizer:
+            raise ImportError("Transformers must be installed.")
+
         tokenizer = AutoTokenizer.from_pretrained(model_name)
-        # 3. Some causal language models do not define a padding token. If the
-        #    tokenizer has no pad_token, set tokenizer.pad_token to tokenizer.eos_token.
 
+        if not tokenizer.pad_token:
+            tokenizer.pad_token = tokenizer.eos_token
 
-    except ImportError:
-        print("Transformers must be installed.")
+        return tokenizer
 
-
-    # 4. Return the tokenizer.
-
-    raise NotImplementedError("Implement load_tokenizer.")
-
+    except ImportError as error:
+        print(repr(error))
 
 def load_model(
     model_name: str = DEFAULT_MODEL_NAME,
@@ -123,8 +121,21 @@ def load_model(
     # 5. Put the model in evaluation mode with model.eval().
     # 6. Return the model.
 
-    raise NotImplementedError("Implement load_model.")
+    try:
+        if not AutoModelForCausalLM:
+            raise ImportError("Transformers must be installed.")
+        device = get_device(preferred_device=device)
 
+        model = AutoModelForCausalLM.from_pretrained(model_name)
+
+        model.to(device)
+
+        model.eval()
+
+        return model
+
+    except ImportError as error:
+        print(repr(error))
 
 def tokenize_prompt(
     tokenizer: Any,
@@ -147,8 +158,12 @@ def tokenize_prompt(
     # 1. Tokenize the prompt using tokenizer(prompt, return_tensors="pt").
     # 2. Move every tensor in the returned dictionary to the selected device.
     # 3. Return the dictionary.
+    tokens = tokenizer(prompt, return_tensors="pt")
 
-    raise NotImplementedError("Implement tokenize_prompt.")
+    for key, value in tokens.items():
+        tokens[key] = value.to(device)
+
+    return tokens
 
 
 def decode_generated_tokens(
@@ -172,8 +187,10 @@ def decode_generated_tokens(
     # 1. If generated_token_ids has a batch dimension, decode only the first row.
     # 2. Use tokenizer.decode(..., skip_special_tokens=skip_special_tokens).
     # 3. Return the decoded text.
-
-    raise NotImplementedError("Implement decode_generated_tokens.")
+    if generated_token_ids.ndim > 1:
+        return tokenizer.decode(generated_token_ids.cpu(), skip_special_tokens=skip_special_tokens)
+    else:
+        return tokenizer.decode(generated_token_ids)
 
 
 def generate_text(
@@ -214,8 +231,23 @@ def generate_text(
     # 6. Pass max_new_tokens, temperature, top_k, do_sample, and pad_token_id.
     # 7. Decode the generated token IDs with decode_generated_tokens().
     # 8. Return the decoded generated text.
+    device = get_device(preferred_device=device)
 
-    raise NotImplementedError("Implement generate_text.")
+    if tokenizer is None:
+        tokenizer = load_tokenizer(model_name)
+
+    if model is None:
+        model = load_model(model_name, device=device)
+
+    token_ids = tokenize_prompt(tokenizer=tokenizer, prompt=prompt, device=device)
+
+    with torch.no_grad():
+        output = model.generate(max_new_tokens=max_new_tokens, temperature=temperature,
+                       top_k=top_k, do_sample=do_sample, pad_token_id=tokenizer.eos_token_id)
+
+    decoded_output = decode_generated_tokens(tokenizer=tokenizer, generated_token_ids=output)
+
+    return decoded_output
 
 
 def generate_with_reasoning(
@@ -249,5 +281,8 @@ def generate_with_reasoning(
     # 1. Use build_reasoning_prompt(user_prompt) to create a reasoning prompt.
     # 2. Pass that reasoning prompt to generate_text().
     # 3. Return the generated text.
+    reasoning_prompt = build_reasoning_prompt(user_prompt)
+
+    return generate_text(reasoning_prompt, model=model, tokenizer=tokenizer, model_name=model_name, max_new_tokens=max_new_tokens,temperature=temperature, top_k=top_k, device=device)
 
     raise NotImplementedError("Implement generate_with_reasoning.")

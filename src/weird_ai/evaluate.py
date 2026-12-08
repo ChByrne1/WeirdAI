@@ -199,3 +199,4 @@ def evaluate_parody(text: str, target_line_count: int = 4) -> dict[str, Any]:
         "overall_score": overall_score,
         "passed": passed
     }
+

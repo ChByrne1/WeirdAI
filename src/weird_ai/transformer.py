@@ -1,8 +1,7 @@
-import torch
 from torch import nn as nn
-from src.weird_ai.feed_forward import FeedForward
-from src.weird_ai.layer_norm import LayerNorm
-from src.weird_ai.attention import CausalAttention
+from weird_ai.feed_forward import FeedForward
+from weird_ai.layer_norm import LayerNorm
+from weird_ai.attention import CausalAttention
 
 
 class TransformerBlock(nn.Module):

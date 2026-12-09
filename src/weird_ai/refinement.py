@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from pronouncing import syllable_count
 
 GenerationFunction = Callable[..., str]
 EvaluationFunction = Callable[[str], dict]
@@ -39,6 +40,12 @@ class RefinementStep:
     accepted: bool
     evaluation: dict = field(default_factory=dict)
 
+def is_number(s):
+    try:
+        float(s)
+        return True
+    except ValueError:
+        return False
 
 def get_score(evaluation: dict, score_key: str = "overall_score") -> float:
     """Extract a numeric score from an evaluation dictionary."""
@@ -47,8 +54,10 @@ def get_score(evaluation: dict, score_key: str = "overall_score") -> float:
     # 1. Read score_key from the evaluation dictionary.
     # 2. Convert it to a float.
     # 3. If the key is missing or cannot be converted, return 0.0.
+    if score_key in evaluation.keys() and is_number(evaluation[score_key]):
+        return float(evaluation[score_key])
+    return 0.0
 
-    raise NotImplementedError("Implement get_score.")
 
 
 def build_refinement_prompt(
@@ -72,8 +81,31 @@ def build_refinement_prompt(
     # 7. Ask the model to return only the revised lyrics.
     #
     # Keep the prompt specific. "Make it better" is too vague.
+    prompt = ("Original Task:\n" + original_prompt + "\n\n"
+                "Current Revision:\n" + current_text + "\n\n"
+                "Current Evaluation:\n")
 
-    raise NotImplementedError("Implement build_refinement_prompt.")
+    scores = {"Overall Score": get_score(evaluation, score_key),
+              "Rhyme Score": get_score(evaluation, "rhyme_score"),
+              "Syllable Consistency": get_score(evaluation, "syllable_consistency_score"),
+              "Structure Score": get_score(evaluation, "structure_score")}
+
+    for key in scores.keys():
+        if scores[key] > 0.0:
+            prompt = prompt + f" - \n{key}: {scores[key]}\n"
+
+    prompt = prompt + "\n"
+
+    if focus is not None:
+        for string in focus:
+            prompt = prompt + f"{string}\n"
+    if preserve is not None:
+        for string in preserve:
+            prompt = prompt + f"{string}\n"
+
+    prompt = prompt + "Return only the revised lyrics."
+
+    return prompt.strip()
 
 
 def refine_once(
@@ -103,8 +135,28 @@ def refine_once(
     # This function should not decide whether to continue the full loop.
     # It only performs one attempt.
 
-    raise NotImplementedError("Implement refine_once.")
+    evaluation_current =  evaluation_func(current_text)
 
+    refinement_prompt = build_refinement_prompt(str(original_prompt), current_text, evaluation_current,
+                                                focus=focus, preserve=preserve, score_key=score_key)
+
+    revised_text = generation_func(refinement_prompt, temperature=temperature, top_p=top_p, max_new_tokens=max_new_tokens)
+
+    evaluation_revised = evaluation_func(revised_text)
+
+    if evaluation_current[score_key] < evaluation_revised[score_key]:
+        accepted = True
+    else:
+        accepted = False
+
+    return RefinementStep(iteration=0,
+                          prompt=refinement_prompt,
+                          previous_text=current_text,
+                          revised_text=revised_text,
+                          previous_score=evaluation_current[score_key],
+                          revised_score=evaluation_revised[score_key],
+                          accepted=accepted,
+                          evaluation=evaluation_revised)
 
 def choose_better_text(
     current_text: str,
@@ -114,7 +166,7 @@ def choose_better_text(
     *,
     score_key: str = "overall_score",
     require_improvement: bool = True,
-) -> tuple[str, dict, bool]:
+) -> type[tuple] | None:
     """Decide whether to accept a revised text."""
 
     # TODO:
@@ -122,8 +174,25 @@ def choose_better_text(
     # 2. If require_improvement is True, accept only strictly higher scores.
     # 3. If require_improvement is False, accept equal scores as well.
     # 4. Return the selected text, selected evaluation, and whether the revision was accepted.
+    status = ""
+    if current_evaluation[score_key] < revised_evaluation[score_key]:
+        status = "higher"
+    elif current_evaluation[score_key] > revised_evaluation[score_key]:
+        status = "lower"
+    else:
+        status = "equal"
 
-    raise NotImplementedError("Implement choose_better_text.")
+    if require_improvement:
+        if status == "higher":
+            return revised_text, revised_evaluation, True
+        else:
+            return current_text, current_evaluation, False
+    else:
+        if status == "lower":
+            return current_text, current_evaluation, False
+        else:
+            return revised_text, revised_evaluation, True
+
 
 
 def should_continue(
@@ -142,9 +211,13 @@ def should_continue(
     # 2. Stop if target_score is set and current_score is high enough.
     # 3. Stop if stop_on_no_improvement is True and last_improved is False.
     # 4. Otherwise continue.
-
-    raise NotImplementedError("Implement should_continue.")
-
+    if iteration >= max_iterations:
+        return False
+    if target_score is not None and current_score >= target_score:
+        return False
+    if stop_on_no_improvement and not last_improved:
+        return False
+    return True
 
 def iterative_refinement(
     original_prompt: str,
@@ -159,7 +232,6 @@ def iterative_refinement(
     max_new_tokens: int = 160,
     score_key: str = "overall_score",
     stop_on_no_improvement: bool = True,
-    require_improvement: bool = True,
     focus: Optional[list[str]] = None,
     preserve: Optional[list[str]] = None,
     **kwargs: Any,
@@ -174,8 +246,51 @@ def iterative_refinement(
     # 5. Return a result dictionary with the initial and final information.
     #
     # Be careful to avoid infinite loops.
+    if max_iterations <= 0:
+        raise ValueError("max_iterations must be greater than 0")
 
-    raise NotImplementedError("Implement iterative_refinement.")
+    initial_eval = current_eval = evaluation_func(initial_text)
+    current_text = initial_text
+    current_prompt = original_prompt
+
+    iterations = []
+
+    loop = True
+    did_not_improve = False
+
+    while loop:
+        step = refine_once(current_prompt, current_text, generation_func, evaluation_func,
+                    temperature=temperature,top_p=top_p, max_new_tokens=max_new_tokens,score_key=score_key,
+                    focus=focus, preserve=preserve, **kwargs)
+        iterations.append(step)
+
+        temp_tuple = choose_better_text(step.previous_text, step.revised_text, current_eval, step.evaluation,
+                                        require_improvement=stop_on_no_improvement)
+
+        if temp_tuple[2]:
+            current_text = temp_tuple[0]
+            current_eval = temp_tuple[1]
+
+        loop = should_continue(iteration=len(iterations), max_iterations=max_iterations,
+                               current_score=current_eval[score_key], target_score=target_score,
+                               last_improved=temp_tuple[2], stop_on_no_improvement=stop_on_no_improvement)
+
+        did_not_improve = not temp_tuple[2]
+
+    if did_not_improve:
+        stopped_reason = "no_improvement"
+    elif current_eval[score_key] >= target_score:
+        stopped_reason = "target_score"
+    elif len(iterations) >= max_iterations:
+        stopped_reason = "max_iterations"
+    else:
+        stopped_reason = "unknown"
+
+    return {"initial_score": initial_eval[score_key],
+            "final_score": current_eval[score_key],
+            "final_text": current_text,
+            "iterations": iterations,
+            "stopped_reason": stopped_reason}
 
 
 def summarize_refinement(result: dict) -> str:
@@ -189,5 +304,13 @@ def summarize_refinement(result: dict) -> str:
     #
     # This is useful for debugging and for showing the tradeoff between extra
     # inference compute and output improvement.
+    string = (f"Initial score: {result['initial_score']}"
+            f"\nFinal score: {result['final_score']}"
+            f"\nIterations: {len(result['iterations'])}"
+            f"\nStopped reason: {result['stopped_reason']}"
+            f"\n-------------------------------")
 
-    raise NotImplementedError("Implement summarize_refinement.")
+    for i in result['iterations']:
+        string += f"\nIteration no. {i.iteration}: {'Accepted' if i.accepted else 'Rejected'}"
+
+    return string
